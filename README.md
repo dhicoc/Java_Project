@@ -19,8 +19,12 @@ A comprehensive authentication and authorization service built with Spring Boot,
 - Spring Boot 3.2.0
 - Spring Security
 - Spring Data JPA
+- MyBatis-Plus 3.5.5
 - JWT (JJWT 0.12.3)
-- H2 Database
+- MySQL 8.0+ (Production)
+- H2 Database (Development/Testing)
+- Redis (Caching & Session Management)
+- Flyway (Database Migrations)
 - Lombok
 - Maven
 
@@ -39,6 +43,15 @@ A comprehensive authentication and authorization service built with Spring Boot,
 - **User**: Represents application users with username, email, password, and roles
 - **Role**: Defines user roles (USER, MODERATOR, ADMIN)
 - **RefreshToken**: Stores refresh tokens for token renewal
+- **Article**: Content management entity with author, category, tags, and engagement metrics
+- **Game**: Game catalog entity with metadata, pricing, and ratings
+
+### Data Layer Configuration
+
+1. **MyBatis-Plus**: Enhanced MyBatis framework with CRUD operations and pagination support
+2. **Spring Data JPA**: Coexists with MyBatis-Plus for flexible data access patterns
+3. **Flyway**: Database version control with migration scripts
+4. **Redis**: Caching layer with connection pooling and utility methods
 
 ### API Endpoints
 
@@ -62,6 +75,51 @@ A comprehensive authentication and authorization service built with Spring Boot,
 
 - Java 17 or higher
 - Maven 3.6 or higher
+- MySQL 8.0+ (for production profile)
+- Redis Server (optional, for caching)
+
+### Database Configuration
+
+The application supports multiple profiles with different database configurations:
+
+#### Development Profile (default)
+
+Uses H2 in-memory database. No additional setup required.
+
+```bash
+mvn spring-boot:run
+```
+
+#### Production Profile
+
+Uses MySQL database. Set the following environment variables:
+
+```bash
+export ACTIVE_PROFILE=prod
+export DB_URL=jdbc:mysql://localhost:3306/authdb?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+export DB_USERNAME=root
+export DB_PASSWORD=your_password
+export REDIS_HOST=localhost
+export REDIS_PORT=6379
+export REDIS_PASSWORD=your_redis_password
+```
+
+Or use the default values in `application.yml`:
+- Database URL: `jdbc:mysql://localhost:3306/authdb`
+- Database Username: `root`
+- Database Password: `password`
+- Redis Host: `localhost`
+- Redis Port: `6379`
+
+#### Flyway Migrations
+
+Database migrations are automatically applied on startup when using the production profile. Migration scripts are located in `src/main/resources/db/migration`.
+
+To manually run migrations:
+
+```bash
+mvn flyway:migrate
+```
 
 ### Running the Application
 
@@ -69,8 +127,14 @@ A comprehensive authentication and authorization service built with Spring Boot,
 2. Navigate to the project directory
 3. Run the application:
 
+**Development mode (H2):**
 ```bash
 mvn spring-boot:run
+```
+
+**Production mode (MySQL):**
+```bash
+mvn spring-boot:run -Dspring-boot.run.arguments=--spring.profiles.active=prod
 ```
 
 The application will start on `http://localhost:8080`
@@ -277,11 +341,55 @@ app:
 
 ## Configuration
 
-Key configuration properties in `application.yml`:
+### Database Configuration Properties
+
+#### MySQL (Production)
+
+Environment variables (recommended):
+- `DB_URL`: MySQL connection URL (default: `jdbc:mysql://localhost:3306/authdb?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC`)
+- `DB_USERNAME`: Database username (default: `root`)
+- `DB_PASSWORD`: Database password (default: `password`)
+
+HikariCP connection pool settings:
+- `spring.datasource.hikari.maximum-pool-size`: Maximum pool size (default: 10)
+- `spring.datasource.hikari.minimum-idle`: Minimum idle connections (default: 5)
+- `spring.datasource.hikari.connection-timeout`: Connection timeout in ms (default: 30000)
+
+#### Redis Configuration
+
+Environment variables:
+- `REDIS_HOST`: Redis server host (default: `localhost`)
+- `REDIS_PORT`: Redis server port (default: `6379`)
+- `REDIS_PASSWORD`: Redis password (default: empty)
+- `REDIS_DB`: Redis database index (default: `0`)
+
+Connection pool settings:
+- `spring.data.redis.lettuce.pool.max-active`: Maximum active connections (default: 8)
+- `spring.data.redis.lettuce.pool.max-idle`: Maximum idle connections (default: 8)
+- `spring.data.redis.lettuce.pool.min-idle`: Minimum idle connections (default: 0)
+
+#### MyBatis-Plus Configuration
+
+- `mybatis-plus.mapper-locations`: Mapper XML file locations (default: `classpath*:/mapper/**/*.xml`)
+- `mybatis-plus.type-aliases-package`: Package for type aliases (default: `com.example.authservice.domain.model`)
+- `mybatis-plus.configuration.map-underscore-to-camel-case`: Enable camel case mapping (default: `true`)
+- `mybatis-plus.global-config.db-config.id-type`: Primary key generation strategy (default: `auto`)
+- `mybatis-plus.global-config.db-config.logic-delete-field`: Logical delete field name (default: `deleted`)
+
+#### Flyway Configuration
+
+- `spring.flyway.enabled`: Enable/disable Flyway migrations (default: `true` in production, `false` in dev/test)
+- `spring.flyway.baseline-on-migrate`: Create baseline on first migration (default: `true`)
+- `spring.flyway.locations`: Migration script locations (default: `classpath:db/migration`)
+
+### JWT Configuration
 
 - `jwt.secret`: Secret key for JWT signing (should be changed in production)
 - `jwt.expiration`: Access token expiration time in milliseconds (default: 24 hours)
 - `jwt.refresh-expiration`: Refresh token expiration time in milliseconds (default: 7 days)
+
+### Application Configuration
+
 - `app.email-verification.enabled`: Enable/disable email verification (default: true)
 
 ## Security Features
@@ -295,6 +403,8 @@ Key configuration properties in `application.yml`:
 
 ## Database
 
+### Development Environment
+
 The application uses H2 in-memory database for development. The H2 console is accessible at:
 `http://localhost:8080/h2-console`
 
@@ -302,6 +412,61 @@ Connection details:
 - JDBC URL: `jdbc:h2:mem:authdb`
 - Username: `sa`
 - Password: (empty)
+
+### Production Environment
+
+Uses MySQL 8.0+ with Flyway for database migrations. The following tables are created:
+
+#### Core Tables
+
+1. **users**: User accounts with authentication information
+2. **roles**: Role definitions (USER, MODERATOR, ADMIN)
+3. **user_roles**: Many-to-many relationship between users and roles
+4. **refresh_tokens**: JWT refresh tokens for session management
+
+#### Application Tables
+
+5. **articles**: Content management with author, category, tags, and engagement metrics
+6. **games**: Game catalog with metadata, pricing, and ratings
+
+All tables include:
+- `created_at`: Timestamp of record creation
+- `updated_at`: Timestamp of last update
+- `deleted`: Soft delete flag (for logical deletion)
+
+### MyBatis-Plus Usage
+
+MyBatis-Plus is configured alongside Spring Data JPA for flexible data access:
+
+```java
+@Mapper
+public interface ArticleMapper extends BaseMapper<Article> {
+    // Inherits CRUD operations from BaseMapper
+}
+```
+
+Features:
+- **BaseMapper**: Provides common CRUD operations without boilerplate code
+- **Pagination**: Built-in pagination support with `PaginationInnerInterceptor`
+- **Logical Delete**: Automatic handling of soft deletes via `@TableLogic`
+- **Field Fill**: Auto-fill for `created_at` and `updated_at` timestamps
+
+### Redis Cache
+
+Redis is integrated for caching and session management. A utility class `RedisUtils` provides convenient methods:
+
+```java
+@Autowired
+private RedisUtils redisUtils;
+
+// Basic operations
+redisUtils.set("key", value, 60, TimeUnit.SECONDS);
+Object value = redisUtils.get("key");
+
+// Hash operations
+redisUtils.hSet("hash", "field", value);
+Object fieldValue = redisUtils.hGet("hash", "field");
+```
 
 ## Testing
 
@@ -322,12 +487,16 @@ Test coverage includes:
 Before deploying to production:
 
 1. Change the `jwt.secret` to a secure random value
-2. Use a production database (PostgreSQL, MySQL, etc.)
-3. Implement actual email sending service
-4. Enable HTTPS/TLS
-5. Configure CORS properly
-6. Add rate limiting
-7. Implement account lockout after failed login attempts
-8. Add logging and monitoring
-9. Use environment variables for sensitive configuration
-10. Implement token blacklisting for logout functionality
+2. Configure MySQL database with proper credentials
+3. Set up Redis for caching and session management
+4. Implement actual email sending service
+5. Enable HTTPS/TLS
+6. Configure CORS properly
+7. Add rate limiting
+8. Implement account lockout after failed login attempts
+9. Add logging and monitoring
+10. Use environment variables for sensitive configuration
+11. Implement token blacklisting for logout functionality
+12. Configure database connection pooling appropriately
+13. Set up database backups and replication
+14. Monitor Redis memory usage and configure eviction policies
